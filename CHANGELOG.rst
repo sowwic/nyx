@@ -1,6 +1,16 @@
 nyx
 =========================
 
+v 1.1.0
+-------
+* (#157) Move UI base from dock widgets to panels
+* (#157) Added persistency of graph view position and zoom
+* (#157) Added branch lines to tree view widgets
+* (#157) Address possible pull_value cycles on get/set nodes
+* (#157) Added search bar for stage tree view
+* (#157) Rework creators into StageObjectSpawner + subclasses for node, component, util objects
+* (#121) Introduce registration of creators and inspector widgets
+
 v 1.0.2
 -------
 * (#154) Load the environment of the login shell on launch (Linux, macOS), so Nyx has the user's ``PATH`` and variables when started from the Finder or a desktop entry
