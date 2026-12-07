@@ -1,4 +1,4 @@
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtQml, QtWidgets
 
 from .nyx_qml_widget import NyxQuickWidget
 
@@ -66,12 +66,14 @@ class SearchBarWidget(NyxQuickWidget):
         if root := self.rootObject():
             QtCore.QMetaObject.invokeMethod(root, "clear")
 
-    def _on_query_changed(self, text: str, tokens: list) -> None:
+    def _on_query_changed(self, text: str, tokens: list | QtQml.QJSValue) -> None:
         """Emit `query_changed`.
 
         Args:
             text (str): text of the bar.
-            tokens (list): tokens of the bar, there are none unless the bar is given
-                token keys.
+            tokens (list | QtQml.QJSValue): tokens of the bar, there are none unless
+                the bar is given token keys. A JavaScript array comes in as a QJSValue.
         """
-        self.query_changed.emit(text, list(tokens))
+        if isinstance(tokens, QtQml.QJSValue):
+            tokens = tokens.toVariant()
+        self.query_changed.emit(text, list(tokens or []))
