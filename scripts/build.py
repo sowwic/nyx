@@ -272,21 +272,30 @@ def install_app(destination: pathlib.Path) -> None:
     shutil.copytree(bundle_path(), target, symlinks=True)
 
 
-def install_cli(bin_dir: pathlib.Path) -> None:
+def install_cli(bin_dir: pathlib.Path, app_dir: pathlib.Path) -> None:
     """Link the commands of the app into a directory on the PATH.
+
+    The commands are taken from the app installed in `app_dir` when there is one,
+    so they survive a rebuild or a clean of `dist`. Otherwise the build in `dist` is
+    used.
 
     Args:
         bin_dir (pathlib.Path): directory such as /usr/local/bin.
+        app_dir (pathlib.Path): directory `install-app` copies the app into.
     """
     if IS_WINDOWS:
         raise SystemExit(
             "install-cli is not supported on Windows, add the folder to PATH"
         )
-    print(f"==> Linking nyx commands into {bin_dir}")
+    source_dir = executables_dir()
+    installed = app_dir / bundle_path().name / "Contents" / "MacOS"
+    if IS_MACOS and installed.is_dir():
+        source_dir = installed
+    print(f"==> Linking nyx commands from {source_dir} into {bin_dir}")
     for name in (APP_NAME, CLI_NAME):
         link = bin_dir / name
         link.unlink(missing_ok=True)
-        link.symlink_to((executables_dir() / name).resolve())
+        link.symlink_to((source_dir / name).resolve())
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -312,6 +321,12 @@ def build_parser() -> argparse.ArgumentParser:
         "install-cli", help="link the nyx and nyx-run-stage commands into /usr/local/bin"
     )
     link.add_argument("--bin-dir", type=pathlib.Path, default="/usr/local/bin")
+    link.add_argument(
+        "--app-dir",
+        type=pathlib.Path,
+        default="/Applications",
+        help="where install-app put the app, linked in preference to dist (macOS)",
+    )
     return parser
 
 
@@ -339,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
         case "install-app":
             install_app(pathlib.Path(args.dest))
         case "install-cli":
-            install_cli(pathlib.Path(args.bin_dir))
+            install_cli(pathlib.Path(args.bin_dir), pathlib.Path(args.app_dir))
     return 0
 
 
