@@ -21,6 +21,7 @@ pytestmark = pytest.mark.with_plugins(
     "NyxPathFunctions",
     "NyxRegexFunctions",
     "NyxEncodingFunctions",
+    "NyxNotificationFunctions",
 )
 
 FUNCTION_GROUPS = (
@@ -37,7 +38,17 @@ FUNCTION_GROUPS = (
     "path",
     "regex",
     "encoding",
+    "notifications",
 )
+
+# Folders that aren't named `<group>_operations`
+GROUP_FOLDERS = {"notifications": "notifications"}
+
+
+def operations_module(group: str):
+    """Import the operations module of a function group."""
+    folder = GROUP_FOLDERS.get(group, f"{group}_operations")
+    return importlib.import_module(f"nyx.plugins.functions.{folder}.operations")
 
 
 def test_plugin_registers_a_node_for_every_operation():
@@ -57,6 +68,7 @@ def test_plugin_registers_a_node_for_every_operation():
         "function:path.join_path",
         "function:regex.find_all",
         "function:encoding.sha256",
+        "function:notifications.send_email",
     ):
         assert NYX_REGISTRY.get_node_cls(type_id) is not None
 
@@ -64,9 +76,7 @@ def test_plugin_registers_a_node_for_every_operation():
 
     expected = 0
     for group in FUNCTION_GROUPS:
-        module = importlib.import_module(
-            f"nyx.plugins.functions.{group}_operations.operations"
-        )
+        module = operations_module(group)
         expected += len(find_public_functions(module))
     registered = [
         type_id for type_id in NYX_REGISTRY.nodes if type_id.startswith("function:")
@@ -141,9 +151,7 @@ def test_return_is_not_editable_but_parameters_are():
 
 def test_function_nodes_are_tagged_with_their_operation_type():
     for group in FUNCTION_GROUPS:
-        module = importlib.import_module(
-            f"nyx.plugins.functions.{group}_operations.operations"
-        )
+        module = operations_module(group)
         from nyx.core.function_node import find_public_functions
 
         for function in find_public_functions(module):
