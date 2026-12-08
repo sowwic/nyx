@@ -69,6 +69,7 @@ def test_plugin_registers_a_node_for_every_operation():
         "function:regex.find_all",
         "function:encoding.sha256",
         "function:notifications.send_email",
+        "function:notifications.send_desktop_notification",
     ):
         assert NYX_REGISTRY.get_node_cls(type_id) is not None
 

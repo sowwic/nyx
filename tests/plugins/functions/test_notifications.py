@@ -187,3 +187,107 @@ def test_password_is_not_stored_in_the_stage(smtp, monkeypatch):
     smtp[0].server.login.assert_called_once_with("user", "super-secret-password")
     assert "super-secret-password" not in json.dumps(node.serialize())
     assert node["return"].pull_value().startswith("<")
+
+
+@pytest.fixture
+def run(mocker):
+    """Mocked `subprocess.run` that succeeds."""
+    return mocker.patch(
+        "subprocess.run", return_value=mocker.Mock(returncode=0, stderr="")
+    )
+
+
+def set_platform(monkeypatch, platform):
+    monkeypatch.setattr(notifications.sys, "platform", platform)
+
+
+TRICKY_TEXT = "He said \"hi\" \\ and 'bye' $(rm -rf /) `x`"
+
+
+def test_macos_passes_the_text_as_arguments(run, monkeypatch):
+    set_platform(monkeypatch, "darwin")
+
+    assert notifications.send_desktop_notification(TRICKY_TEXT, "body") is True
+
+    command = run.call_args.args[0]
+    assert command[0] == "osascript"
+    assert command[-2:] == [TRICKY_TEXT, "body"]
+    assert TRICKY_TEXT not in " ".join(command[1:-2])
+
+
+def test_linux_uses_notify_send(run, monkeypatch, mocker):
+    set_platform(monkeypatch, "linux")
+    mocker.patch("shutil.which", return_value="/usr/bin/notify-send")
+
+    notifications.send_desktop_notification("Title", "body")
+
+    assert run.call_args.args[0] == ["notify-send", "--", "Title", "body"]
+
+
+def test_linux_without_notify_send_raises_without_running(run, monkeypatch, mocker):
+    set_platform(monkeypatch, "linux")
+    mocker.patch("shutil.which", return_value=None)
+
+    with pytest.raises(RuntimeError, match="notify-send"):
+        notifications.send_desktop_notification("Title")
+
+    run.assert_not_called()
+
+
+def test_windows_passes_the_text_in_the_environment(run, monkeypatch):
+    set_platform(monkeypatch, "win32")
+
+    notifications.send_desktop_notification(TRICKY_TEXT, "body")
+
+    command = run.call_args.args[0]
+    environment = run.call_args.kwargs["env"]
+    assert command[0] == "powershell"
+    assert environment["NYX_NOTIFY_TITLE"] == TRICKY_TEXT
+    assert environment["NYX_NOTIFY_MESSAGE"] == "body"
+    assert TRICKY_TEXT not in " ".join(command)
+
+
+def test_windows_shows_the_title_when_there_is_no_message(run, monkeypatch):
+    set_platform(monkeypatch, "win32")
+
+    notifications.send_desktop_notification("Only title")
+
+    assert run.call_args.kwargs["env"]["NYX_NOTIFY_MESSAGE"] == "Only title"
+
+
+def test_unsupported_platform_raises_without_running(run, monkeypatch):
+    set_platform(monkeypatch, "plan9")
+
+    with pytest.raises(RuntimeError, match="not supported"):
+        notifications.send_desktop_notification("Title")
+
+    run.assert_not_called()
+
+
+def test_notification_without_title_raises_without_running(run, monkeypatch):
+    set_platform(monkeypatch, "darwin")
+
+    with pytest.raises(ValueError, match="title"):
+        notifications.send_desktop_notification("")
+
+    run.assert_not_called()
+
+
+def test_failing_notifier_raises_with_its_message(mocker, monkeypatch):
+    set_platform(monkeypatch, "darwin")
+    mocker.patch(
+        "subprocess.run",
+        return_value=mocker.Mock(returncode=1, stderr="not allowed\nsecond line"),
+    )
+
+    with pytest.raises(RuntimeError, match="not allowed") as error:
+        notifications.send_desktop_notification("Title")
+
+    assert "second line" not in str(error.value)
+
+
+def test_notification_node_is_registered():
+    node = create_node(Stage(), "function:notifications.send_desktop_notification")
+
+    assert node["title"] is not None
+    assert node["return"] is not None

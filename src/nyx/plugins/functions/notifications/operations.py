@@ -3,12 +3,29 @@
 import mimetypes
 import os
 import pathlib
+import shutil
 import smtplib
 import ssl
+import subprocess
+import sys
 from email.message import EmailMessage
 from email.utils import make_msgid
 
 _SECURITY_MODES = ("starttls", "ssl", "none")
+
+# Fixed script, the text of the notification comes in through the environment
+_WINDOWS_NOTIFICATION_SCRIPT = (
+    "Add-Type -AssemblyName System.Windows.Forms; "
+    "Add-Type -AssemblyName System.Drawing; "
+    "$icon = New-Object System.Windows.Forms.NotifyIcon; "
+    "$icon.Icon = [System.Drawing.SystemIcons]::Information; "
+    "$icon.BalloonTipTitle = $env:NYX_NOTIFY_TITLE; "
+    "$icon.BalloonTipText = $env:NYX_NOTIFY_MESSAGE; "
+    "$icon.Visible = $true; "
+    "$icon.ShowBalloonTip(5000); "
+    "Start-Sleep -Seconds 6; "
+    "$icon.Dispose()"
+)
 
 
 def _as_list(value: str | list[str] | None) -> list[str]:
@@ -112,3 +129,76 @@ def send_email(
             server.login(username, password)
         server.send_message(message, from_addr=sender, to_addrs=recipients)
     return message_id
+
+
+def _notification_command(
+    title: str, message: str
+) -> tuple[list[str], dict[str, str] | None]:
+    """Get the command showing a notification on this platform.
+
+    The text goes in as arguments or environment variables, never into a script
+    string, so quotes in it can't change what the command does.
+
+    Args:
+        title: Title of the notification.
+        message: Text of the notification.
+
+    Raises:
+        RuntimeError: the platform isn't supported or its tool is missing.
+
+    Returns:
+        tuple[list[str], dict[str, str] | None]: the command and the environment to
+            run it in, `None` to keep the environment of the application.
+    """
+    if sys.platform == "darwin":
+        script = [
+            "-e", "on run argv",
+            "-e", "display notification (item 2 of argv) with title (item 1 of argv)",
+            "-e", "end run",
+        ]  # fmt: skip
+        return ["osascript", *script, title, message], None
+    if sys.platform.startswith("linux"):
+        if not shutil.which("notify-send"):
+            raise RuntimeError("notify-send is not installed")
+        return ["notify-send", "--", title, message], None
+    if sys.platform == "win32":
+        environment = {
+            **os.environ,
+            "NYX_NOTIFY_TITLE": title,
+            "NYX_NOTIFY_MESSAGE": message or title,
+        }
+        command = [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            _WINDOWS_NOTIFICATION_SCRIPT,
+        ]
+        return command, environment
+    raise RuntimeError(f"Desktop notifications are not supported on {sys.platform}")
+
+
+def send_desktop_notification(
+    title: str, message: str = "", timeout: float = 10.0
+) -> bool:
+    """Show a notification on the desktop. Get true when it was shown.
+
+    Uses the notifier of the system: osascript on macOS, notify-send on Linux and
+    PowerShell on Windows.
+
+    Args:
+        title: Title of the notification.
+        message: Text of the notification.
+        timeout: Seconds to wait for the notifier to finish.
+    """
+    if not title:
+        raise ValueError("The notification needs a title")
+    command, environment = _notification_command(title, message)
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=timeout, env=environment
+    )
+    if result.returncode != 0:
+        lines = (result.stderr or "").strip().splitlines()
+        detail = lines[0] if lines else f"exit code {result.returncode}"
+        raise RuntimeError(f"Could not show the notification: {detail}")
+    return True
