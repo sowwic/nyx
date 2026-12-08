@@ -1,6 +1,12 @@
 nyx
 =========================
 
+v 1.1.1
+-------
+* (#168) Add email and desktop notification nodes
+* (#166) Prevent fetch_env dumping env into scene file
+* (#164) Add app_dir arg to install_cli script
+
 v 1.1.0
 -------
 * (#157) Move UI base from dock widgets to panels
