@@ -1,4 +1,6 @@
 import os
+import typing
+from collections import OrderedDict
 
 from nyx.api.v1 import (
     CoreDatatypes,
@@ -12,6 +14,7 @@ class FetchEnvironmentNode(Node):
     """Flow node storing the environment variables of the application when executed."""
 
     DEFAULT_NAME = "fetch_environment"
+    ENVIRONMENT_NAME = "environment"
 
     @classmethod
     def get_type_id(cls) -> str:
@@ -56,7 +59,7 @@ class FetchEnvironmentNode(Node):
         self.environment_cpnt = self.components_model.create_component(
             CoreNodeComponents.VALUE
         )
-        self.environment_cpnt.name = "environment"
+        self.environment_cpnt.name = self.ENVIRONMENT_NAME
         self.environment_cpnt.description = (
             "Environment variables, name to value, as they were when the node ran."
         )
@@ -72,6 +75,25 @@ class FetchEnvironmentNode(Node):
             self.environment_cpnt.name,
             lambda component: f"{len(component.pull_value() or {})} variables",
         )
+
+    def serialize_contents(self, context) -> OrderedDict[str, typing.Any]:
+        """Serialize the node without the fetched environment.
+
+        The environment is a snapshot of the process that ran the node and holds
+        secrets such as tokens, so it is never written to a file. It is fetched
+        again when the node runs.
+
+        Args:
+            context (NodeSerializationContext): serialization context.
+
+        Returns:
+            OrderedDict[str, typing.Any]: data merged into the serialized node.
+        """
+        contents = super().serialize_contents(context)
+        for component_data in contents.get(self.COMPONENTS_KEY, []):
+            if component_data.get("name") == self.ENVIRONMENT_NAME:
+                component_data["value"] = {}
+        return contents
 
     def execute(self) -> None:
         """Store a copy of the environment."""

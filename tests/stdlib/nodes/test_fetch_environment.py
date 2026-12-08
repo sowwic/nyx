@@ -1,6 +1,8 @@
+import json
 import os
 
 from nyx.api.v1 import CoreDatatypes, CoreNodeComponents, CoreNodes, Stage
+from nyx.core.node import Node
 from nyx.core.node_component import NodeComponent
 from stage_helpers import create_node
 
@@ -71,3 +73,30 @@ def test_fetch_environment_rows_follow_the_fetched_value(monkeypatch):
     assert {"key": "NYX_TEST_FETCH_ENV", "value": "visible", "more": False} in (
         node.components_model.data(index, rows)
     )
+
+
+def test_saved_node_does_not_contain_the_environment(monkeypatch):
+    stage = Stage()
+    node = create_node(stage, CoreNodes.FETCH_ENVIRONMENT)
+    monkeypatch.setenv("NYX_TEST_FETCH_ENV", "super-secret-token")
+    node.execute()
+
+    serialized = node.serialize()
+
+    assert "super-secret-token" not in json.dumps(serialized)
+    assert node["environment"].pull_value()["NYX_TEST_FETCH_ENV"] == "super-secret-token"
+
+
+def test_restored_node_has_no_environment_until_it_runs(monkeypatch):
+    stage = Stage()
+    node = create_node(stage, CoreNodes.FETCH_ENVIRONMENT)
+    monkeypatch.setenv("NYX_TEST_FETCH_ENV", "first")
+    node.execute()
+
+    restored = Node.deserialize(
+        serialized_node=node.serialize(), parent_node=stage.root_node
+    )
+
+    assert not restored["environment"].pull_value()
+    restored.execute()
+    assert restored["environment"].pull_value()["NYX_TEST_FETCH_ENV"] == "first"
