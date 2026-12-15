@@ -1,6 +1,10 @@
 nyx
 =========================
 
+v 1.1.2
+-------
+* (#171) Relax python version down to 3.14
+
 v 1.1.1
 -------
 * (#168) Add email and desktop notification nodes
