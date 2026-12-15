@@ -20,7 +20,7 @@ flow links decide which node runs next. Running the stage executes the nodes in 
 
 ## Installation
 
-Nyx requires Python `3.14.3` (pinned in `pyproject.toml`).
+Nyx requires Python `3.14` or newer (see `requires-python` in `pyproject.toml`).
 
 ### From source
 
@@ -48,7 +48,7 @@ Or declare it in the `pyproject.toml` of your project:
 
 ```toml
 [project]
-requires-python = "==3.14.3"
+requires-python = ">=3.14"
 dependencies = ["sowwic-nyx"]
 ```
 
